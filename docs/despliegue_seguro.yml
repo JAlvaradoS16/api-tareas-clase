@@ -1,0 +1,34 @@
+name: Despliegue seguro de ejemplo
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Construir imagen
+        run: docker build --build-arg APP_VERSION="$GITHUB_SHA" -t "api-tareas:$GITHUB_SHA" .
+
+      - name: Arrancar contenedor
+        env:
+          APP_ENV: ${{ vars.APP_ENV || 'staging' }}
+          API_TOKEN: ${{ secrets.API_TOKEN }}
+        run: |
+          test -n "$API_TOKEN" || { echo "Falta API_TOKEN en staging" >&2; exit 1; }
+          docker run -d --name api -p 127.0.0.1:8080:8000 -e APP_ENV -e API_TOKEN "api-tareas:$GITHUB_SHA"
+
+      - name: Smoke test
+        run: bash scripts/smoke.sh http://127.0.0.1:8080
+
+      - name: Ver el arranque del contenedor
+        run: docker logs api
