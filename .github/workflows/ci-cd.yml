@@ -1,9 +1,10 @@
-name: CI
+name: CI/CD
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -17,14 +18,28 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
       - name: Instalar dependencias
         run: python -m pip install -r requirements-dev.txt
+      - name: Validar (build)
+        run: |
+          python -m compileall -q app
+          python -c "from app import create_app; create_app()"
       - name: Pruebas
+        id: pruebas
         run: bash scripts/pruebas.sh
+      - name: Publicar reporte de pruebas
+        if: ${{ !cancelled() && (steps.pruebas.outcome == 'success' || steps.pruebas.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: reporte-pruebas
+          path: reportes/junit.xml
+          if-no-files-found: error
   empaquetar:
     name: Empaquetar imagen
     needs: ci
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
